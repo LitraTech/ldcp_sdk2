@@ -75,6 +75,64 @@ const uint16_t* PointCloudPacket::Payload::intensities() const
   );
 }
 
+ImuPacket::ImuPacket()
+  : payload_(new Payload(data_))
+{
+}
+
+ImuPacket::ImuPacket(std::vector<uint8_t>&& data)
+  : ImuPacket()
+{
+  data_ = std::move(data);
+}
+
+ImuPacket::ImuPacket(ImuPacket&& other)
+  : ImuPacket()
+{
+  data_ = std::move(other.data_);
+}
+
+ImuPacket& ImuPacket::operator=(ImuPacket&& other)
+{
+  if (this != &other)
+    data_ = std::move(other.data_);
+  return *this;
+}
+
+const ImuPacket::Header* ImuPacket::header()
+{
+  return reinterpret_cast<const ImuPacket::Header*>(data_.data());
+}
+
+const ImuPacket::Payload* ImuPacket::payload()
+{
+  return payload_.get();
+}
+
+ImuPacket::Payload::Payload(const std::vector<uint8_t>& data)
+  : data_(data)
+{
+}
+
+const float* ImuPacket::Payload::accelerationData() const
+{
+  return reinterpret_cast<const float*>(data_.data() + sizeof(Header));
+}
+
+const float* ImuPacket::Payload::gyroscopeData() const
+{
+  return reinterpret_cast<const float*>(
+    data_.data() + sizeof(Header) + 3 * sizeof(float)
+  );
+}
+
+uint64_t ImuPacket::Payload::timestamp() const
+{
+  return *reinterpret_cast<const uint64_t*>(
+    data_.data() + sizeof(Header) + 6 * sizeof(float)
+  );
+}
+
 }
 }
 }

@@ -63,6 +63,50 @@ private:
   const std::vector<uint8_t>& data_;
 };
 
+struct ImuPacket
+{
+public:
+  struct Header;
+  struct Payload;
+
+public:
+  ImuPacket();
+  ImuPacket(std::vector<uint8_t>&& data);
+  ImuPacket(ImuPacket&& other);
+
+  ImuPacket& operator=(ImuPacket&& other);
+
+  const Header* header();
+  const Payload* payload();
+
+private:
+  std::vector<uint8_t> data_;
+
+  std::unique_ptr<Payload> payload_;
+};
+
+#pragma pack(push, 1)
+struct ImuPacket::Header
+{
+  char version[4];
+  uint16_t reserved;
+  uint16_t checksum;
+};
+#pragma pack(pop)
+
+struct ImuPacket::Payload
+{
+public:
+  Payload(const std::vector<uint8_t>& data);
+
+  const float* accelerationData() const;
+  const float* gyroscopeData() const;
+  uint64_t timestamp() const;
+
+private:
+  const std::vector<uint8_t>& data_;
+};
+
 enum class BootMode
 {
   kNormal, kMaintenance

@@ -31,6 +31,7 @@ public:
 
 private:
   class PointCloudDispatcher;
+  class ImuDispatcher;
 
 private:
   std::unique_ptr<Operations> operations_;
@@ -54,6 +55,7 @@ public:
   void reboot(BootMode boot_mode = BootMode::kNormal);
 
   std::error_code receivePointCloudPacket(PointCloudPacket& packet);
+  std::error_code receiveImuPacket(ImuPacket& packet);
 
 protected:
   Operations(std::unique_ptr<ldcp::control::Session>& control_channel,
@@ -61,6 +63,7 @@ protected:
 
 private:
   std::unique_ptr<PointCloudDispatcher> point_cloud_dispatcher_;
+  std::unique_ptr<ImuDispatcher> imu_dispatcher_;
 };
 
 class Device::Properties : public DeviceBase::PropertiesBase
@@ -89,6 +92,7 @@ public:
   static const std::string kConnectivityEthernetIpv4Gateway;
   static const std::string kTransportEthernetDataChannelTargetAddress;
   static const std::string kTransportEthernetDataChannelTargetPortPointCloud;
+  static const std::string kTransportEthernetDataChannelTargetPortImu;
 
 protected:
   Settings(std::unique_ptr<ldcp::control::Session>& control_channel);

@@ -44,6 +44,39 @@ bool Device::PointCloudDispatcher::validatePacket(const std::vector<uint8_t>& pa
   return (actual_checksum == expected_checksum);
 }
 
+class Device::ImuDispatcher : public ldcp::data::Session::DispatcherBase
+{
+public:
+  ImuDispatcher(const std::string& id, int port);
+
+  bool matchPacket(const std::vector<uint8_t>& packet) override;
+  bool validatePacket(const std::vector<uint8_t>& packet) override;
+};
+
+Device::ImuDispatcher::ImuDispatcher(const std::string& id, int port)
+  : ldcp::data::Session::DispatcherBase(id, port)
+{
+}
+
+bool Device::ImuDispatcher::matchPacket(const std::vector<uint8_t>& packet)
+{
+  return true;
+}
+
+bool Device::ImuDispatcher::validatePacket(const std::vector<uint8_t>& packet)
+{
+  if (packet.size() < sizeof(ImuPacket::Header))
+    return false;
+
+  ImuPacket::Header* packet_header = const_cast<ImuPacket::Header*>(
+    reinterpret_cast<const ImuPacket::Header*>(packet.data()));
+  uint16_t expected_checksum = packet_header->checksum;
+  packet_header->checksum = 0;
+  uint16_t actual_checksum = Crc16::calculate(packet.data(), packet.size());
+  packet_header->checksum = expected_checksum;
+  return (actual_checksum == expected_checksum);
+}
+
 Device::Device()
   : operations_(new Operations(control_channel_, data_channel_))
   , properties_(new Properties(control_channel_))
@@ -63,12 +96,16 @@ std::error_code Device::open(ldcp::Address address)
     if (!(error_code = properties_->query(Properties::kDeviceBootMode, boot_mode))) {
       if (boot_mode == "normal") {
         std::string target_address;
-        int target_port_point_cloud;
+        int target_port_point_cloud, target_port_imu;
         if (!(error_code = settings_->read(Settings::kTransportEthernetDataChannelTargetAddress, target_address)) &&
-            !(error_code = settings_->read(Settings::kTransportEthernetDataChannelTargetPortPointCloud, target_port_point_cloud))) {
+            !(error_code = settings_->read(Settings::kTransportEthernetDataChannelTargetPortPointCloud, target_port_point_cloud)) &&
+            !(error_code = settings_->read(Settings::kTransportEthernetDataChannelTargetPortImu, target_port_imu))) {
           operations_->point_cloud_dispatcher_ = std::unique_ptr<PointCloudDispatcher>(
             new PointCloudDispatcher("point_cloud", target_port_point_cloud));
+          operations_->imu_dispatcher_ = std::unique_ptr<ImuDispatcher>(
+            new ImuDispatcher("imu", target_port_imu));
           data_channel_->registerDispatcher(operations_->point_cloud_dispatcher_.get());
+          data_channel_->registerDispatcher(operations_->imu_dispatcher_.get());
           ldcp::Address remote_address(address.ip(), 0);
           ldcp::Address local_address(target_address, 0);
           error_code = data_channel_->open(remote_address, local_address);
@@ -87,6 +124,7 @@ void Device::close()
   data_channel_->close();
   DeviceBase::close();
   operations_->point_cloud_dispatcher_ = nullptr;
+  operations_->imu_dispatcher_ = nullptr;
 }
 
 Device::Operations* Device::operations()
@@ -193,10 +231,23 @@ std::error_code Device::Operations::receivePointCloudPacket(PointCloudPacket& pa
   return error_code;
 }
 
+std::error_code Device::Operations::receiveImuPacket(ImuPacket& packet)
+{
+  std::error_code error_code;
+
+  std::vector<uint8_t> _packet;
+  error_code = imu_dispatcher_->receivePacket(_packet);
+  if (!error_code)
+    packet = ImuPacket(std::move(_packet));
+
+  return error_code;
+}
+
 Device::Operations::Operations(std::unique_ptr<ldcp::control::Session>& control_channel,
   std::unique_ptr<ldcp::data::Session>& data_channel)
   : DeviceBase::OperationsBase(control_channel, data_channel)
   , point_cloud_dispatcher_(nullptr)
+  , imu_dispatcher_(nullptr)
 {
 }
 
@@ -217,6 +268,7 @@ const std::string Device::Settings::kConnectivityEthernetIpv4Subnet = "connectiv
 const std::string Device::Settings::kConnectivityEthernetIpv4Gateway = "connectivity.ethernet.ipv4.gateway";
 const std::string Device::Settings::kTransportEthernetDataChannelTargetAddress = "transport.ethernet.dataChannel.targetAddress";
 const std::string Device::Settings::kTransportEthernetDataChannelTargetPortPointCloud = "transport.ethernet.dataChannel.targetPort.pointCloud";
+const std::string Device::Settings::kTransportEthernetDataChannelTargetPortImu = "transport.ethernet.dataChannel.targetPort.imu";
 
 Device::Settings::Settings(std::unique_ptr<ldcp::control::Session>& control_channel)
   : DeviceBase::SettingsBase(control_channel)
